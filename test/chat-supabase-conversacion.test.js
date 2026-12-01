@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {crear}=require('../lib/chat-supabase-conversacion');
 const {correoDictado,nombreCliente}=require('../lib/chat-supabase-conversacion');
 function escenario(opciones={}){
- const mensajes=[],locuciones=[],llamadas=[];const chat=crear({cierrePorVoz:opciones.cierrePorVoz||false,config:{nombre:'Sol',zonaHoraria:'Europe/Madrid',zonas:[{id:'zona1',nombre:'INTERIOR'}],...opciones.config},
+ const mensajes=[],locuciones=[],llamadas=[];const chat=crear({cierrePorVoz:opciones.cierrePorVoz||false,consentimientoWhatsApp:opciones.consentimientoWhatsApp,consentimientoWhatsAppSiFallaCorreo:opciones.consentimientoWhatsAppSiFallaCorreo,config:{nombre:'Sol',zonaHoraria:'Europe/Madrid',zonas:[{id:'zona1',nombre:'INTERIOR'}],...opciones.config},
   ahora:()=>new Date('2026-10-23T22:30:00Z'),uuid:()=> '11111111-2222-4333-8444-555555555555',decir:(t,o)=>{mensajes.push(t);locuciones.push(o?.voz??t);},
   pedir:async(a,d)=>{llamadas.push({a,d});return opciones.pedir?opciones.pedir(a,d):{fecha_admitida:true,horario:['13:00-16:00'],disponible:true};}});
  chat.iniciar();return {chat,mensajes,locuciones,llamadas};
@@ -330,4 +330,17 @@ test('tras elegir zona por voz, repetir esa zona sigue dejando pendiente el nomb
  await chat.enviar('A nombre de Terraza.',{canal:'voz'});
  assert.equal(chat.estado().paso,'email');
  assert.equal(chat.exportar().datos.nombre,'Terraza');
+});
+
+test('voz El Toril: no tengo correo ofrece WhatsApp al instante y pide consentimiento',async()=>{
+ const {chat,mensajes}=escenario({cierrePorVoz:true,consentimientoWhatsApp:true,consentimientoWhatsAppSiFallaCorreo:false});
+ const voz=turno=>chat.enviar(turno,{canal:'voz'});
+ for(const turno of ['El martes, dos personas a las 14:00.','Prueba Contactia','No tengo correo'])await voz(turno);
+ assert.equal(chat.estado().paso,'ofrecer_whatsapp');
+ assert.match(mensajes.at(-1),/Autoriza.*WhatsApp/);
+ for(const turno of ['Sí','644000000','Sí','Ninguna','Sí'])await voz(turno);
+ assert.equal(chat.estado().paso,'pendiente');
+ assert.equal(chat.estado().pendiente.email,'');
+ assert.equal(chat.estado().pendiente.telefono,'+34644000000');
+ assert.equal(chat.estado().pendiente.whatsapp_autorizado,true);
 });
